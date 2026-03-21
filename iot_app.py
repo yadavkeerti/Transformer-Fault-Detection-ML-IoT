@@ -1,33 +1,47 @@
 import serial
 import joblib
+import pandas as pd
+import streamlit as st
 
-# Load ML model
+# Load model
 model = joblib.load("model.pkl")
 
-# Connect ESP32 (change COM port later)
-ser = serial.Serial('COM3', 115200)
+# Serial connection (will work after ESP32 connected)
+try:
+    ser = serial.Serial('COM3', 115200)
+except:
+    ser = None
 
-print("System Started... Waiting for data\n")
+st.title("⚡ Smart Transformer Fault Detection System")
+
+data_log = []
 
 while True:
-    line = ser.readline().decode().strip()
-    
-    values = line.split(",")
+    if ser:
+        line = ser.readline().decode().strip()
+        values = line.split(",")
 
-    if len(values) == 6:
-        Ia, Ib, Ic, Va, Vb, Vc = map(int, values)
+        if len(values) == 6:
+            Ia, Ib, Ic, Va, Vb, Vc = map(int, values)
 
-        print("\n--- LIVE DATA ---")
-        print(f"Ia={Ia}, Ib={Ib}, Ic={Ic}")
-        print(f"Va={Va}, Vb={Vb}, Vc={Vc}")
+            # Show live values
+            st.write(f"Ia={Ia}, Ib={Ib}, Ic={Ic}")
+            st.write(f"Va={Va}, Vb={Vb}, Vc={Vc}")
 
-        data = [[Ia, Ib, Ic, Va, Vb, Vc]]
+            data = [[Ia, Ib, Ic, Va, Vb, Vc]]
 
-        prediction = model.predict(data)
+            prediction = model.predict(data)
 
-        print("Prediction:", prediction[0])
+            st.subheader(f"Prediction: {prediction[0]}")
 
-        if prediction[0] != "Normal":
-            print("⚠ FAULT DETECTED")
-        else:
-            print("✅ SYSTEM NORMAL")
+            # Alert
+            if prediction[0] != "Normal":
+                st.error("⚠ Fault Detected")
+            else:
+                st.success("System Normal")
+
+            # Graph
+            data_log.append([Ia, Ib, Ic, Va, Vb, Vc])
+
+            df = pd.DataFrame(data_log, columns=["Ia","Ib","Ic","Va","Vb","Vc"])
+            st.line_chart(df)
